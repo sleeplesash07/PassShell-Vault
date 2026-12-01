@@ -472,7 +472,8 @@ execute_migration_handshake() {
         --button="Cancel":1 \
         --button="OK":0 \
         "<span font='14'>1. Export Database String</span>" "1" \
-        "<span font='14'>2. Import Database String</span>" "2" 2>/dev/null)
+        "<span font='14'>2. Import Database String (Overwrite)</span>" "2" \
+        "<span font='14'>3. Merge Database String (Add New)</span>" "3" 2>/dev/null)
         
     if [ $? -ne 0 ] || [ -z "$mig_choice" ]; then
         return
@@ -513,7 +514,7 @@ execute_migration_handshake() {
             yad --form --title="" --text="\n<b>Error: Encrypted vault database file not found on disk.</b>\n" --width=350 --height=120 --button="OK":0 2>/dev/null
         fi
         
-    elif [ "$mig_choice" -eq 2 ]; then
+    elif [ "$mig_choice" -eq 2 ] || [ "$mig_choice" -eq 3 ]; then
         raw_payload=$(yad --form --title="PassShell: Import Payload" \
             --text="\n<b>Paste your raw Base64 migration text stream below:</b>\n" \
             --width=480 --height=280 \
@@ -543,20 +544,43 @@ execute_migration_handshake() {
 
             if [ -n "$import_key" ] && printf '%s\n' "$import_key" | gpg --batch --yes --passphrase-fd 0 --decrypt --output "$import_txt_stage" "$import_stage" 2>/dev/null && [ -s "$import_txt_stage" ]; then
                 rm -f "$import_stage"
-                mv -f "$import_txt_stage" "$VAULT_TXT"
-                chmod 600 "$VAULT_TXT"
-                lock_vault
-                unset import_key
 
-                yad --form --title="" \
-                    --text="\n<b>Data reconstruction phase completed successfully!</b>\n" \
-                    --timeout=3 --width=400 --height=120 \
-                    --button="Close":0 2>/dev/null
+                if [ "$mig_choice" -eq 2 ]; then
+                    mv -f "$import_txt_stage" "$VAULT_TXT"
+                    chmod 600 "$VAULT_TXT"
+                    lock_vault
+                    unset import_key
+
+                    yad --form --title="" \
+                        --text="\n<b>Vault overwritten and re-encrypted successfully!</b>\n" \
+                        --timeout=3 --width=400 --height=120 \
+                        --button="Close":0 2>/dev/null
+                else
+                    local added_count=0 skipped_count=0
+                    while IFS='|' read -r m_site m_user m_pass; do
+                        [ -z "$m_site" ] || [ "$m_site" == "system_vault_anchor" ] && continue
+                        if awk -F'|' -v s="${m_site,,}" -v u="${m_user,,}" 'tolower($1)==s && tolower($2)==u {found=1; exit} END {exit !found}' "$VAULT_TXT"; then
+                            ((skipped_count++))
+                        else
+                            printf '%s|%s|%s\n' "$m_site" "$m_user" "$m_pass" >> "$VAULT_TXT"
+                            ((added_count++))
+                        fi
+                    done < "$import_txt_stage"
+
+                    shred -u "$import_txt_stage" 2>/dev/null || rm -f "$import_txt_stage"
+                    lock_vault
+                    unset import_key
+
+                    yad --form --title="" \
+                        --text="\n<b>Merge Complete!</b>\n\nNew accounts added: <b>$added_count</b>\nExisting/conflicting accounts skipped: <b>$skipped_count</b>\n" \
+                        --width=400 --height=150 \
+                        --button="OK":0 2>/dev/null
+                fi
             else
                 rm -f "$import_stage" "$import_txt_stage"
                 unset import_key
                 yad --form --title="" \
-                    --text="\n<b>Import Aborted: Invalid Master Password or corrupted GPG payload. </b>\n" \
+                    --text="\n<b>Import Aborted: Invalid Master Password or corrupted GPG payload.</b>\n" \
                     --width=430 --height=130 \
                     --button="OK":0 2>/dev/null
             fi
