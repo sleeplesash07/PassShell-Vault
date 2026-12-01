@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# ==============================================================================
 # PassShell - Offline Linux Password Manager
 # DEPENDENCIES: gpg, xclip, xdotool, zenity, yad
-# ==============================================================================
+umask 077
+ulimit -c 0
 
 VAULT_DIR="$HOME/.pass_vault"
 VAULT_ENC="$VAULT_DIR/vault.db.gpg"
@@ -199,7 +199,7 @@ add_credential_entry() {
         return
     fi
     
-    if grep -F -q "${site}|${username}|" "$VAULT_TXT"; then
+    if awk -F'|' -v s="${site,,}" -v u="${username,,}" 'tolower($1)==s && tolower($2)==u {found=1; exit} END {exit !found}' "$VAULT_TXT"; then
         zenity --warning --text="Identity Conflict: This account record already exists." 2>/dev/null
         return
     fi
@@ -347,7 +347,7 @@ execute_autofill() {
         --text="Enter the specific Username / Access ID for this Site / App:" 2>/dev/null)
     [ -z "$search_user" ] && return
 
-    selected_line=$(grep -F -i "${search_site}|${search_user}|" "$VAULT_TXT" | grep -v "^system_vault_anchor|" | head -n 1)
+    selected_line=$(awk -F'|' -v s="${search_site,,}" -v u="${search_user,,}" 'tolower($1)==s && tolower($2)==u && $1!="system_vault_anchor" {print; exit}' "$VAULT_TXT")
     
     if [ -z "$selected_line" ]; then
         zenity --error --text="Query Failure: No exact match found for target identity." 2>/dev/null
@@ -542,10 +542,10 @@ execute_migration_handshake() {
                 --text="Enter the original Master Password of the database you are importing:" 2>/dev/null)
 
             if [ -n "$import_key" ] && printf '%s\n' "$import_key" | gpg --batch --yes --passphrase-fd 0 --decrypt --output "$import_txt_stage" "$import_stage" 2>/dev/null && [ -s "$import_txt_stage" ]; then
-                mv -f "$import_stage" "$VAULT_ENC"
+                rm -f "$import_stage"
                 mv -f "$import_txt_stage" "$VAULT_TXT"
-                chmod 600 "$VAULT_ENC" "$VAULT_TXT"
-                master_key="$import_key"
+                chmod 600 "$VAULT_TXT"
+                lock_vault
                 unset import_key
 
                 yad --form --title="" \
