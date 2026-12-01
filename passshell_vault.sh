@@ -371,42 +371,41 @@ execute_autofill() {
         --no-buttons 2>/dev/null
 
     if [ "$XDG_SESSION_TYPE" == "wayland" ] && command -v python3 &>/dev/null; then
-        PASS_PAYLOAD="$target_pass" TOKEN_PATH="$token_file" python3 - << 'EOF'
+        printf '%s' "$target_pass" | TOKEN_PATH="$token_file" python3 -c '
 import os, sys, time
 import gi
-gi.require_version('Gtk', '3.0')
+gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gdk
 import dbus
 from dbus.mainloop.glib import DBusGMainLoop
 
 DBusGMainLoop(set_as_default=True)
 bus = dbus.SessionBus()
-portal = bus.get_object('org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop')
-rd = dbus.Interface(portal, 'org.freedesktop.portal.RemoteDesktop')
+portal = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+rd = dbus.Interface(portal, "org.freedesktop.portal.RemoteDesktop")
 
 loop = GLib.MainLoop()
-sender = bus.get_unique_name().replace('.', '_').lstrip(':')
-token_path = os.environ['TOKEN_PATH']
-payload = os.environ['PASS_PAYLOAD']
-del os.environ['PASS_PAYLOAD']
+sender = bus.get_unique_name().replace(".", "_").lstrip(":")
+token_path = os.environ["TOKEN_PATH"]
+payload = sys.stdin.read()
 saved_token = open(token_path).read().strip() if os.path.exists(token_path) else ""
 
 def wait_response(req_path, callback):
     bus.add_signal_receiver(
         callback,
-        dbus_interface='org.freedesktop.portal.Request',
-        signal_name='Response',
+        dbus_interface="org.freedesktop.portal.Request",
+        signal_name="Response",
         path=req_path
     )
 
 def on_start(code, results):
-    global payload	
+    global payload
     if code != 0:
         loop.quit()
         sys.exit(1)
-    if 'restore_token' in results:
-        with open(token_path, 'w') as f:
-            f.write(str(results['restore_token']))
+    if "restore_token" in results:
+        with open(token_path, "w") as f:
+            f.write(str(results["restore_token"]))
         os.chmod(token_path, 0o600)
     time.sleep(0.1)
     for ch in payload:
@@ -415,7 +414,7 @@ def on_start(code, results):
         time.sleep(0.01)
         rd.NotifyKeyboardKeysym(session_handle, {}, keysym, 0)
         time.sleep(0.01)
-    del payload	
+    del payload
     loop.quit()
 
 def on_select(code, results):
@@ -425,28 +424,28 @@ def on_select(code, results):
     tok = f"u{int(time.time()*1000)}"
     req = f"/org/freedesktop/portal/desktop/request/{sender}/{tok}"
     wait_response(req, on_start)
-    rd.Start(session_handle, "", {'handle_token': tok})
+    rd.Start(session_handle, "", {"handle_token": tok})
 
 def on_create(code, results):
     global session_handle
     if code != 0:
         loop.quit()
         sys.exit(1)
-    session_handle = results['session_handle']
+    session_handle = results["session_handle"]
     tok = f"u{int(time.time()*1000)}"
     req = f"/org/freedesktop/portal/desktop/request/{sender}/{tok}"
     wait_response(req, on_select)
-    opts = {'handle_token': tok, 'types': dbus.UInt32(1), 'persist_mode': dbus.UInt32(2)}
+    opts = {"handle_token": tok, "types": dbus.UInt32(1), "persist_mode": dbus.UInt32(2)}
     if saved_token:
-        opts['restore_token'] = saved_token
+        opts["restore_token"] = saved_token
     rd.SelectDevices(session_handle, opts)
 
 tok = f"u{int(time.time()*1000)}"
 req = f"/org/freedesktop/portal/desktop/request/{sender}/{tok}"
 wait_response(req, on_create)
-rd.CreateSession({'handle_token': tok, 'session_handle_token': f"s{int(time.time()*1000)}"})
+rd.CreateSession({"handle_token": tok, "session_handle_token": f"s{int(time.time()*1000)}"})
 loop.run()
-EOF
+'
         if [ $? -ne 0 ]; then
             xdotool type --delay 20 -- "$target_pass"
         fi
@@ -457,7 +456,6 @@ EOF
     unset target_pass
     unset selected_line
 }
-
 
 execute_migration_handshake() {
     local mig_choice="" raw_payload="" payload_string=""
@@ -485,14 +483,14 @@ execute_migration_handshake() {
     if [ "$mig_choice" -eq 1 ]; then
         if [ -f "$VAULT_ENC" ]; then
             payload_string=$(base64 -w 0 "$VAULT_ENC")
-            echo "$payload_string" > "$VAULT_DIR/export.tmp"
+            echo "$payload_string" > "$RUNTIME_DIR/export.tmp"
             
             while true; do
                 yad --text-info --title="PassShell: Cryptographic Payload" \
                     --text="\n<b>COPY THE TEXT STREAM BELOW AND SAVE IT SECURELY:</b>\n" \
                     --width=480 --height=320 \
                     --no-wrap \
-                    --filename="$VAULT_DIR/export.tmp" \
+                    --filename="$RUNTIME_DIR/export.tmp" \
                     --button="Copy":10 \
                     --button="Close":0 2>/dev/null
                     
@@ -510,7 +508,7 @@ execute_migration_handshake() {
                 fi
             done
                 
-            rm -f "$VAULT_DIR/export.tmp"
+            rm -f "$RUNTIME_DIR/export.tmp"
         else
             yad --form --title="" --text="\n<b>Error: Encrypted vault database file not found on disk.</b>\n" --width=350 --height=120 --button="OK":0 2>/dev/null
         fi
