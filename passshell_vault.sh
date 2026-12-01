@@ -509,7 +509,7 @@ execute_migration_handshake() {
                 fi
             done
                 
-            rm -f "$RUNTIME_DIR/export.tmp"
+            shred -u "$RUNTIME_DIR/export.tmp" 2>/dev/null || rm -f "$RUNTIME_DIR/export.tmp"
         else
             yad --form --title="" --text="\n<b>Error: Encrypted vault database file not found on disk.</b>\n" --width=350 --height=120 --button="OK":0 2>/dev/null
         fi
@@ -577,7 +577,7 @@ execute_migration_handshake() {
                         --button="OK":0 2>/dev/null
                 fi
             else
-                rm -f "$import_stage" "$import_txt_stage"
+                shred -u "$import_txt_stage" 2>/dev/null; rm -f "$import_stage" "$import_txt_stage"
                 unset import_key
                 yad --form --title="" \
                     --text="\n<b>Import Aborted: Invalid Master Password or corrupted GPG payload.</b>\n" \
