@@ -77,7 +77,7 @@ unlock_vault() {
             exit 1
         fi
         
-        echo "$master_key" | gpg --batch --yes --passphrase-fd 0 --decrypt --output "$VAULT_TXT" "$VAULT_ENC" 2>/dev/null
+        printf '%s\n' "$master_key" | gpg --batch --yes --passphrase-fd 0 --decrypt --output "$VAULT_TXT" "$VAULT_ENC" 2>/dev/null
         
         if [ $? -ne 0 ] || [ ! -f "$VAULT_TXT" ]; then
             zenity --error --text="Access Denied: Invalid Master Password or Decryption Failure." 2>/dev/null
@@ -110,7 +110,7 @@ unlock_vault() {
 }
 lock_vault() {
     if [ -f "$VAULT_TXT" ]; then
-        echo "$master_key" | gpg --batch --yes --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$VAULT_ENC" "$VAULT_TXT" 2>/dev/null
+        printf '%s\n' "$master_key" | gpg --batch --yes --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$VAULT_ENC" "$VAULT_TXT" 2>/dev/null
         if [ $? -eq 0 ] && [ -f "$VAULT_ENC" ]; then
             chmod 600 "$VAULT_ENC"
             return 0
@@ -541,7 +541,7 @@ execute_migration_handshake() {
             import_key=$(zenity --password --title="PassShell: Security" \
                 --text="Enter the original Master Password of the database you are importing:" 2>/dev/null)
 
-            if [ -n "$import_key" ] && echo "$import_key" | gpg --batch --yes --passphrase-fd 0 --decrypt --output "$import_txt_stage" "$import_stage" 2>/dev/null && [ -s "$import_txt_stage" ]; then
+            if [ -n "$import_key" ] && printf '%s\n' "$import_key" | gpg --batch --yes --passphrase-fd 0 --decrypt --output "$import_txt_stage" "$import_stage" 2>/dev/null && [ -s "$import_txt_stage" ]; then
                 mv -f "$import_stage" "$VAULT_ENC"
                 mv -f "$import_txt_stage" "$VAULT_TXT"
                 chmod 600 "$VAULT_ENC" "$VAULT_TXT"
