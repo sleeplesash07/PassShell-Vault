@@ -33,8 +33,8 @@ sudo apt update && sudo apt install gpg xclip xdotool zenity yad python3-gi pyth
 ```bash
 git clone https://github.com/sleeplesash07/PassShell-Vault.git
 cd passshell-vault
-chmod +x passshell.sh
-./passshell.sh
+chmod +x passshell_vault.sh
+./passshell_vault.sh
 ```
 *(After the first run, you can also launch **PassShell Vault** directly from your Ubuntu Applications menu or Desktop shortcut.)*
 
